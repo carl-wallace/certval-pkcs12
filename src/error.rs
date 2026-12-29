@@ -1,11 +1,11 @@
-//! Error and Result types for `pkcs12_builder`
+//! Error and Result types for `certval-pkcs12`
 
 use alloc::string::String;
 
-/// Result type for `pkcs12_builder`
+/// Result type for `certval-pkcs12`
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// Error type for `pkcs12_builder`
+/// Error type for `certval-pkcs12`
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum Error {

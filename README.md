@@ -1,4 +1,4 @@
-# pkcs12_builder
+# certval-pkcs12
 
 Standalone library crate for building and parsing PKCS #12 objects.
 
@@ -22,11 +22,11 @@ Helper functions [add_key_id_attr] and [add_friendly_name_attr] are provided for
 
 ```rust,ignore
 use der::asn1::SetOfVec;
-use pkcs12_builder::{
+use certval_pkcs12::{
     Pkcs12Builder, MacDataBuilder, parse_pkcs12,
     add_key_id_attr, add_friendly_name_attr,
 };
-use pkcs12_builder::supported_algs::{EncryptionAlgorithm, MacAlgorithm};
+use certval_pkcs12::supported_algs::{EncryptionAlgorithm, MacAlgorithm};
 
 // Assume `cert` is a parsed x509_cert::Certificate and `key` is DER-encoded PKCS #8
 let key_id = hex_literal::hex!("EF 09 61 31 5F 51 9D 61 F2 69 7D 9E 75 E5 52 15 D0 7B 00 6D");
@@ -154,7 +154,7 @@ Enable the `legacy` feature to support legacy PKCS #12 PBE algorithms (SHA-1/3DE
 
 ```toml
 [dependencies]
-pkcs12_builder = { version = "0.1", features = ["legacy"] }
+certval-pkcs12 = { version = "0.1.0-rc.1", features = ["legacy"] }
 ```
 
 This feature pulls in `sha1`, `des`, `rc2`, and `cbc` as additional dependencies.

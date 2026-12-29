@@ -15,7 +15,7 @@ use pkcs12::pfx::{Pfx, Version};
 use tempfile::TempDir;
 use x509_cert::Certificate;
 
-use pkcs12_builder::{Pkcs12Builder, asn1_utils::get_auth_safes, parse_pkcs12};
+use certval_pkcs12::{Pkcs12Builder, asn1_utils::get_auth_safes, parse_pkcs12};
 
 const PASSWORD: &str = "test";
 
@@ -140,7 +140,7 @@ fn subject(cert_der: &[u8]) -> String {
 }
 
 /// Subjects of the additional certificates in parsed contents.
-fn additional_subjects(contents: &pkcs12_builder::asn1_utils::Pkcs12Contents) -> Vec<String> {
+fn additional_subjects(contents: &certval_pkcs12::asn1_utils::Pkcs12Contents) -> Vec<String> {
     contents
         .additional_certificates
         .iter()

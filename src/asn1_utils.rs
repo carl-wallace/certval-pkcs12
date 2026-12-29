@@ -224,7 +224,7 @@ fn select_main_cert(mut certs: Vec<CertAndAttributes>) -> Result<CertContents> {
 /// ```rust,ignore
 /// use der::Decode;
 /// use pkcs12::pfx::Pfx;
-/// use pkcs12_builder::get_auth_safes;
+/// use certval_pkcs12::get_auth_safes;
 /// // instantiate der_p12
 /// let pfx = Pfx::from_der(der_p12).unwrap();
 /// let auth_safes = get_auth_safes(&pfx.auth_safe.content).unwrap();
@@ -245,7 +245,7 @@ pub fn get_auth_safes(content: &Any) -> Result<AuthenticatedSafe<'_>> {
 /// use const_oid::db::rfc5911::ID_DATA;
 /// use der::Decode;
 /// use pkcs12::pfx::Pfx;
-/// use pkcs12_builder::{get_auth_safes, get_safe_bags};
+/// use certval_pkcs12::{get_auth_safes, get_safe_bags};
 /// // instantiate der_p12
 /// let pfx = Pfx::from_der(der_p12).unwrap();
 /// let auth_safes = get_auth_safes(&pfx.auth_safe.content).unwrap();
