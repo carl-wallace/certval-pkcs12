@@ -1,7 +1,7 @@
 //! Uses test data from PR2280 from RustCrypto/formats
 #![cfg(feature = "legacy")]
 
-use pkcs12_builder::parse_pkcs12;
+use certval_pkcs12::parse_pkcs12;
 use sha2::{Digest, Sha256};
 
 #[test]

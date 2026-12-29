@@ -12,7 +12,7 @@ use pkcs5::pbes2::Pbkdf2Prf;
 use tempfile::TempDir;
 use x509_cert::Certificate;
 
-use pkcs12_builder::{
+use certval_pkcs12::{
     Pkcs12Builder,
     asn1_utils::parse_pkcs12,
     mac_data_builder::MacDataBuilder,

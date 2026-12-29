@@ -1,16 +1,26 @@
 [package]
-name = "pkcs12_builder"
-version = "0.1.1"
+name = "certval-pkcs12"
+version = "0.1.0-rc.1"
+description = """
+Builds and parses PKCS #12 (RFC 7292) objects: a private key and its certificate, with optional
+additional certificates, under password-based encryption and a password-based MAC.
+"""
 edition = "2024"
 rust-version = "1.87.0"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/carl-wallace/certval-pkcs12"
+categories = ["cryptography", "no-std"]
+keywords = ["pkcs12", "pfx", "p12", "x509", "certval"]
+readme = "README.md"
+include = ["src/**/*.rs", "/README.md", "CHANGELOG.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [dependencies]
-cms = { version = "0.3.0-pre.2", default-features = false }
+cms = { version = "=0.3.0-rc.2", default-features = false }
 const-oid = { version = "0.10.2", default-features = false, features = ["db"] }
 der = { version = "0.8.1", default-features = false, features = ["alloc", "derive", "oid", "pem"] }
 pkcs5 = { version = "0.8.1", default-features = false, features = ["pbes2"] }
 pkcs8 = { version = "0.11.0", default-features = false, features = ["encryption"] }
-pkcs12 = { version = "0.2.0-pre.0", default-features = false, features = ["kdf"] }
+pkcs12 = { version = "=0.2.0-rc.0", default-features = false, features = ["kdf"] }
 spki = { version = "0.8.0", default-features = false }
 x509-cert = { version = "0.3.0", default-features = false, features = ["hazmat", "builder"] }
 
@@ -37,9 +47,3 @@ openssl = {version = "0.10.75", features = ["vendored"]}
 subtle-encoding = "0.5.1"
 tempfile = "3.26.0"
 
-# cms and pkcs12 have no published 0.3/0.2 release yet, so pull them from git.
-# The block-modes/sponges/hashes/traits primitives now have stable crates.io
-# releases the graph resolves onto cleanly, so those patches are no longer needed.
-[patch.crates-io]
-cms    = { git = "https://github.com/RustCrypto/formats.git" }
-pkcs12 = { git = "https://github.com/RustCrypto/formats.git" }

@@ -22,7 +22,7 @@ use pkcs12::{PKCS_12_PKCS8_KEY_BAG_OID, pfx::Pfx};
 use rand_core::Rng;
 use x509_cert::Certificate;
 
-use pkcs12_builder::{
+use certval_pkcs12::{
     EncryptionAlgorithm, MacAlgorithm, MacDataBuilder, Pkcs12Builder, add_friendly_name_attr,
     add_key_id_attr,
     asn1_utils::{get_auth_safes, get_safe_bags},

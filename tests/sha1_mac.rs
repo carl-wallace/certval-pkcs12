@@ -10,7 +10,7 @@ use der::Decode;
 use tempfile::TempDir;
 use x509_cert::Certificate;
 
-use pkcs12_builder::{MacAlgorithm, MacDataBuilder, Pkcs12Builder, asn1_utils::parse_pkcs12};
+use certval_pkcs12::{MacAlgorithm, MacDataBuilder, Pkcs12Builder, asn1_utils::parse_pkcs12};
 
 const PASSWORD: &str = "sha1-test-pass";
 
@@ -183,7 +183,7 @@ fn mac_data_builder_accepts_sha1() {
 
     // Verify the generated P12 can be parsed back with MAC verification
     let p12_bytes = result.unwrap();
-    let contents = pkcs12_builder::parse_pkcs12(&p12_bytes, "password");
+    let contents = certval_pkcs12::parse_pkcs12(&p12_bytes, "password");
     assert!(
         contents.is_ok(),
         "should be able to parse back P12 with SHA-1 MAC"
