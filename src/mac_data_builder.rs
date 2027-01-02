@@ -140,6 +140,10 @@ impl MacDataBuilder {
     /// Builds a MacData instance using a previously specified salt value and a previously specified
     /// (or default) iterations value. If no iterations value has been specified, a default of 600,000
     /// is used.
+    ///
+    /// `content` is what the MAC covers: the value of the OCTET STRING in the `auth_safe` field of a
+    /// [`Pfx`](pkcs12::pfx::Pfx), which is a DER-encoded
+    /// [`AuthenticatedSafe`](pkcs12::AuthenticatedSafe).
     pub fn build(&self, password: &str, content: &[u8]) -> Result<MacData> {
         let salt = match &self.salt {
             Some(salt) => salt,

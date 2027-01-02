@@ -1,4 +1,5 @@
 #![no_std]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![warn(
     clippy::alloc_instead_of_core,
@@ -74,8 +75,9 @@ use pkcs12::{
 use x509_cert::{Certificate, attr::Attribute, spki::AlgorithmIdentifierOwned};
 use zeroize::Zeroizing;
 
-/// Maximum number of iterations that will be performed when parsing a PKCS #12 object
-pub const MAX_ITERATION_COUNT: u32 = 100_000_000;
+/// Maximum iteration count accepted when parsing a PKCS #12 object. It applies to the MAC and to
+/// each encrypted part separately.
+pub const MAX_ITERATION_COUNT: u32 = 10_000_000;
 
 /// Helper for building [PKCS #12 objects](pkcs12::pfx::Pfx) that contain one private key and one
 /// certificate, plus optional additional certificates (e.g. CA/intermediate chain certificates).
@@ -446,6 +448,10 @@ impl Pkcs12Builder {
     /// encryption and MAC. Where KDF, encryption or MAC details have not been previously specified
     /// default values are used with the provided RNG used to generate any necessary random values.
     /// A default iteration count of 600,000 is used if none is specified.
+    ///
+    /// Algorithm identifiers and salts are cleared afterward, including any the caller supplied, so
+    /// that no salt or IV is used twice. Supply them again before another call, or the defaults are
+    /// used.
     pub fn build_with_rng<R>(
         &mut self,
         certificate: &Certificate,

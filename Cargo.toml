@@ -14,15 +14,19 @@ keywords = ["pkcs12", "pfx", "p12", "x509", "certval"]
 readme = "README.md"
 include = ["src/**/*.rs", "/README.md", "CHANGELOG.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [dependencies]
 cms = { version = "=0.3.0-rc.2", default-features = false }
 const-oid = { version = "0.10.2", default-features = false, features = ["db"] }
-der = { version = "0.8.1", default-features = false, features = ["alloc", "derive", "oid", "pem"] }
+der = { version = "0.8.1", default-features = false, features = ["alloc", "derive", "oid"] }
 pkcs5 = { version = "0.8.1", default-features = false, features = ["pbes2"] }
 pkcs8 = { version = "0.11.0", default-features = false, features = ["encryption"] }
 pkcs12 = { version = "=0.2.0-rc.0", default-features = false, features = ["kdf"] }
 spki = { version = "0.8.0", default-features = false }
-x509-cert = { version = "0.3.0", default-features = false, features = ["hazmat", "builder"] }
+x509-cert = { version = "0.3.0", default-features = false, features = ["hazmat"] }
 
 crypto-common = { version = "0.2.0", default-features = false }
 hmac = { version = "0.13.0", default-features = false }

@@ -18,6 +18,8 @@ Helper functions [add_key_id_attr] and [add_friendly_name_attr] are provided for
 - Per-bag attribute preservation (key ID, friendly name, and arbitrary attributes are retained for each certificate and the key bag)
 - Legacy PKCS #12 PBE support (SHA-1/3DES-CBC, SHA-1/RC2-CBC) with the `legacy` feature
 
+Not supported: PBMAC1 (RFC 9579), PBES2 with scrypt, unencrypted keys (`keyBag`), nested `safeContentsBag`, and public-key privacy or integrity modes.
+
 ## Quick start
 
 ```rust,ignore
@@ -121,21 +123,22 @@ Builder for the `MacData` integrity structure.
 
 ### Constants
 
-- **`MAX_ITERATION_COUNT: u32`** — Maximum iteration count accepted when parsing (100,000,000). Protects against denial-of-service via crafted PKCS #12 files.
+- **`MAX_ITERATION_COUNT: u32`** — Maximum iteration count accepted when parsing (10,000,000). Protects against denial-of-service via crafted PKCS #12 files.
 
 ### Parsing
 
 **`parse_pkcs12(der_p12: &[u8], password: &str) -> Result<Pkcs12Contents>`**
 
-Decrypt a DER-encoded PKCS #12 file and return its contents.
+Decrypt a DER-encoded PKCS #12 file and return its contents. A wrong password is reported as `Error::MacVerificationFailed`, or, if the file has no MAC, usually as `Error::DecryptionFailed`.
 
 **`Pkcs12Contents`** fields:
 - `key_der: Zeroizing<Vec<u8>>` — DER-encoded private key
 - `key_id: Option<Vec<u8>>` — optional `localKeyID` from the key bag
 - `friendly_name: Option<String>` — optional `friendlyName` from the key bag
 - `other_key_attributes: Option<Vec<Attribute>>` — any additional key bag attributes
-- `certificate: CertAndAttributes` — end-entity certificate and its bag attributes
+- `certificate: CertAndAttributes` — end-entity certificate and its bag attributes; the one whose `localKeyID` matches the key's, if any does
 - `additional_certificates: Vec<CertAndAttributes>` — CA/intermediate chain certificates and their bag attributes
+- `mac_verified: bool` — `false` if the file has no MAC
 
 **`CertAndAttributes`** fields:
 - `der: Vec<u8>` — DER-encoded certificate
