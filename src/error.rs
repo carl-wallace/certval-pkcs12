@@ -19,6 +19,12 @@ pub enum Error {
     Pkcs5(pkcs5::Error),
     /// String-based error originating from PKCS #12 structure construction or parsing logic
     Pkcs12Builder(String),
+    /// The MAC did not verify. The usual cause is a wrong password; the object may also be damaged.
+    MacVerificationFailed,
+    /// The contents did not decrypt. The usual cause is a wrong password; the object may also be
+    /// damaged. A wrong password is occasionally reported as another error instead, since only the
+    /// padding reveals it.
+    DecryptionFailed,
 }
 
 impl From<der::Error> for Error {
@@ -47,6 +53,8 @@ impl core::fmt::Display for Error {
             Error::NotFound => write!(f, "not found"),
             Error::Pkcs5(e) => write!(f, "PKCS#5 error: {e}"),
             Error::Pkcs12Builder(msg) => write!(f, "{msg}"),
+            Error::MacVerificationFailed => write!(f, "MAC verification failed"),
+            Error::DecryptionFailed => write!(f, "decryption failed"),
         }
     }
 }

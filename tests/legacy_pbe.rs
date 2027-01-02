@@ -574,3 +574,43 @@ fn process_p12_test() {
     let password = "////////";
     assert!(certval_pkcs12::parse_pkcs12(&enc_p12, password).is_ok())
 }
+
+/// With the salts supplied by the caller, `build` produces a legacy PBE P12 without an RNG.
+#[test]
+fn build_legacy_p12_with_supplied_salts() {
+    use certval_pkcs12::{LegacyPbeAlgorithm, MacAlgorithm, MacDataBuilder, Pkcs12Builder};
+    use der::{Decode, Encode};
+
+    let key = include_bytes!("examples/key.der");
+    let cert_der = include_bytes!("examples/cert.der");
+    let cert = x509_cert::Certificate::from_der(cert_der).unwrap();
+
+    let mut mac_builder = MacDataBuilder::new_with_salt(MacAlgorithm::HmacSha1, vec![3; 16]);
+    mac_builder.iterations(Some(2048)).unwrap();
+
+    let mut builder = Pkcs12Builder::new();
+    builder
+        .iterations(Some(2048))
+        .unwrap()
+        .cert_legacy_pbe_algorithm(Some(LegacyPbeAlgorithm::ShaAnd128BitRc2Cbc))
+        .cert_legacy_pbe_salt(Some(vec![1; 16]))
+        .key_legacy_pbe_algorithm(Some(LegacyPbeAlgorithm::ShaAnd3KeyTripleDesCbc))
+        .key_legacy_pbe_salt(Some(vec![2; 16]))
+        .mac_data_builder(Some(mac_builder));
+
+    let p12 = builder.build(&cert, key, "test").unwrap();
+    assert_eq!(p12, builder.build(&cert, key, "test").unwrap());
+    for (alg, key_len) in [
+        (LegacyPbeAlgorithm::ShaAnd128BitRc2Cbc, 16),
+        (LegacyPbeAlgorithm::ShaAnd3KeyTripleDesCbc, 24),
+    ] {
+        assert_eq!((alg.key_len(), alg.iv_len()), (key_len, 8));
+        let oid = alg.oid().to_der().unwrap();
+        assert!(p12.windows(oid.len()).any(|w| w == oid), "{alg:?}");
+    }
+
+    let contents = certval_pkcs12::parse_pkcs12(&p12, "test").unwrap();
+    assert_eq!(*contents.key_der, key);
+    assert_eq!(contents.certificate.der, cert_der);
+    assert!(contents.mac_verified);
+}

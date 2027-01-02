@@ -69,7 +69,7 @@ pub struct Pkcs12Contents {
     pub friendly_name: Option<String>,
     /// Any additional key bag attributes beyond `localKeyID` and `friendlyName`.
     pub other_key_attributes: Option<Vec<Attribute>>,
-    /// End-entity certificate and attributes.
+    /// End-entity certificate and attributes. See [`parse_pkcs12`] for how it is chosen.
     pub certificate: CertAndAttributes,
     /// Additional certificates and attributes (CA / intermediate chain).
     pub additional_certificates: Vec<CertAndAttributes>,
@@ -78,6 +78,16 @@ pub struct Pkcs12Contents {
     /// to verify result in an error. This field only distinguishes between authenticated and
     /// unauthenticated.
     pub mac_verified: bool,
+}
+
+/// Returns an error if `iterations` is greater than [`MAX_ITERATION_COUNT`].
+fn check_iterations(iterations: u32) -> Result<()> {
+    if iterations > MAX_ITERATION_COUNT {
+        return Err(Error::Pkcs12Builder(format!(
+            "The iterations limit exceeded. {iterations} is greater than {MAX_ITERATION_COUNT}"
+        )));
+    }
+    Ok(())
 }
 
 /// Returns `true` if the OID identifies a known PKCS#12 legacy PBE algorithm.
@@ -116,12 +126,7 @@ fn pkcs12_pbe_decrypt<'a>(
 
     let params = Pkcs12PbeParams::from_der(params_der)?;
 
-    if params.iterations as u32 > MAX_ITERATION_COUNT {
-        return Err(Error::Pkcs12Builder(format!(
-            "The iterations limit exceeded. {} is greater than {}",
-            params.iterations, MAX_ITERATION_COUNT
-        )));
-    }
+    check_iterations(params.iterations as u32)?;
 
     let salt = params.salt.as_bytes();
     let iterations = params.iterations;
@@ -159,7 +164,7 @@ fn pkcs12_pbe_decrypt<'a>(
                     Error::Pkcs12Builder(format!("Failed to init 3DES-CBC decryptor: {e}"))
                 })?
                 .decrypt_padded::<Pkcs7>(buffer)
-                .map_err(|e| Error::Pkcs12Builder(format!("3DES-CBC decryption failed: {e}")))
+                .map_err(|_| Error::DecryptionFailed)
         }
         pkcs12::PKCS_12_PBEWITH_SHAAND40_BIT_RC2_CBC => {
             let cipher = rc2::Rc2::new_with_eff_key_len(&key, 40);
@@ -168,7 +173,7 @@ fn pkcs12_pbe_decrypt<'a>(
                     Error::Pkcs12Builder(format!("Failed to init RC2-40-CBC decryptor: {e}"))
                 })?
                 .decrypt_padded::<Pkcs7>(buffer)
-                .map_err(|e| Error::Pkcs12Builder(format!("RC2-40-CBC decryption failed: {e}")))
+                .map_err(|_| Error::DecryptionFailed)
         }
         pkcs12::PKCS_12_PBE_WITH_SHAAND128_BIT_RC2_CBC => {
             let cipher = rc2::Rc2::new_with_eff_key_len(&key, 128);
@@ -177,16 +182,47 @@ fn pkcs12_pbe_decrypt<'a>(
                     Error::Pkcs12Builder(format!("Failed to init RC2-128-CBC decryptor: {e}"))
                 })?
                 .decrypt_padded::<Pkcs7>(buffer)
-                .map_err(|e| Error::Pkcs12Builder(format!("RC2-128-CBC decryption failed: {e}")))
+                .map_err(|_| Error::DecryptionFailed)
         }
         _ => unreachable!(),
     }
+}
+
+/// Decrypt `ciphertext` in place with a PKCS #5 scheme and return the plaintext.
+///
+/// PBKDF2 is the only PBES2 key derivation function supported.
+fn pkcs5_decrypt<'a>(
+    scheme: &pkcs5::EncryptionScheme,
+    password: &str,
+    ciphertext: &'a mut [u8],
+) -> Result<&'a [u8]> {
+    if let Some(pbes2) = scheme.pbes2() {
+        let Some(pbkdf2) = pbes2.kdf.pbkdf2() else {
+            return Err(Error::Pkcs12Builder(format!(
+                "Unsupported PBES2 key derivation function: {}",
+                pbes2.kdf.oid()
+            )));
+        };
+        check_iterations(pbkdf2.iteration_count)?;
+    }
+    scheme
+        .decrypt_in_place(password, ciphertext)
+        .map_err(|e| match e {
+            pkcs5::Error::DecryptFailed => Error::DecryptionFailed,
+            other => Error::Pkcs5(other),
+        })
 }
 
 /// Decode a certificate bag into the DER-encoded certificate and its bag attributes.
 fn cert_from_bag(safe_bag: SafeBag) -> Result<CertAndAttributes> {
     let attrs = parse_attributes(safe_bag.bag_attributes);
     let cs: ContextSpecific<CertBag> = ContextSpecific::from_der(&safe_bag.bag_value)?;
+    if cs.value.cert_id != pkcs12::PKCS_12_X509_CERT_OID {
+        return Err(Error::Pkcs12Builder(format!(
+            "Unsupported certificate type: {}",
+            cs.value.cert_id
+        )));
+    }
     Ok(CertAndAttributes {
         der: cs.value.cert_value.as_bytes().to_vec(),
         local_key_id: attrs.local_key_id,
@@ -195,17 +231,21 @@ fn cert_from_bag(safe_bag: SafeBag) -> Result<CertAndAttributes> {
     })
 }
 
-/// Choose the main (end-entity) certificate from `certs`: the first one that carries a
-/// `localKeyID` attribute, or simply the first one if none do. The rest are returned, in their
-/// original order, as additional certificates.
-fn select_main_cert(mut certs: Vec<CertAndAttributes>) -> Result<CertContents> {
+/// Choose the main (end-entity) certificate from `certs`: the first one whose `localKeyID` is
+/// `key_id`, else the first one that carries any `localKeyID`, else the first one. The rest are
+/// returned, in their original order, as additional certificates.
+fn select_main_cert(
+    mut certs: Vec<CertAndAttributes>,
+    key_id: Option<&[u8]>,
+) -> Result<CertContents> {
     if certs.is_empty() {
         error!("Failed to find certificate bag");
         return Err(Error::NotFound);
     }
     let main_pos = certs
         .iter()
-        .position(|c| c.local_key_id.is_some())
+        .position(|c| key_id.is_some() && c.local_key_id.as_deref() == key_id)
+        .or_else(|| certs.iter().position(|c| c.local_key_id.is_some()))
         .unwrap_or(0);
     let cert = certs.remove(main_pos);
     Ok(CertContents {
@@ -224,7 +264,7 @@ fn select_main_cert(mut certs: Vec<CertAndAttributes>) -> Result<CertContents> {
 /// ```rust,ignore
 /// use der::Decode;
 /// use pkcs12::pfx::Pfx;
-/// use certval_pkcs12::get_auth_safes;
+/// use certval_pkcs12::asn1_utils::get_auth_safes;
 /// // instantiate der_p12
 /// let pfx = Pfx::from_der(der_p12).unwrap();
 /// let auth_safes = get_auth_safes(&pfx.auth_safe.content).unwrap();
@@ -245,7 +285,7 @@ pub fn get_auth_safes(content: &Any) -> Result<AuthenticatedSafe<'_>> {
 /// use const_oid::db::rfc5911::ID_DATA;
 /// use der::Decode;
 /// use pkcs12::pfx::Pfx;
-/// use certval_pkcs12::{get_auth_safes, get_safe_bags};
+/// use certval_pkcs12::asn1_utils::{get_auth_safes, get_safe_bags};
 /// // instantiate der_p12
 /// let pfx = Pfx::from_der(der_p12).unwrap();
 /// let auth_safes = get_auth_safes(&pfx.auth_safe.content).unwrap();
@@ -308,22 +348,8 @@ fn decrypt_key_bag(safe_bag: SafeBag, password: &str) -> Result<KeyContents> {
     let cs: ContextSpecific<EncryptedPrivateKeyInfo<OctetString>> =
         ContextSpecific::from_der(&safe_bag.bag_value)?;
 
-    if let Some(pbes2) = cs.value.encryption_algorithm.pbes2() {
-        if let Some(params) = pbes2.kdf.pbkdf2() {
-            if params.iteration_count > MAX_ITERATION_COUNT {
-                return Err(Error::Pkcs12Builder(format!(
-                    "The iterations limit exceeded. {} is greater than {}",
-                    params.iteration_count, MAX_ITERATION_COUNT
-                )));
-            }
-        }
-    }
-
     let mut ciphertext = Zeroizing::new(cs.value.encrypted_data.as_bytes().to_vec());
-    let plaintext = cs
-        .value
-        .encryption_algorithm
-        .decrypt_in_place(password, &mut ciphertext)?;
+    let plaintext = pkcs5_decrypt(&cs.value.encryption_algorithm, password, &mut ciphertext)?;
     Ok((
         Zeroizing::new(plaintext.to_vec()),
         parse_attributes(safe_bag.bag_attributes),
@@ -386,17 +412,7 @@ fn decrypt_safe(content: &Any, password: &str) -> Result<SafeContents> {
     };
 
     let params = pkcs5::pbes2::Parameters::from_der(&enc_params)?;
-    if let Some(kdf_params) = params.kdf.pbkdf2() {
-        if kdf_params.iteration_count > MAX_ITERATION_COUNT {
-            return Err(Error::Pkcs12Builder(format!(
-                "The iterations limit exceeded. {} is greater than {}",
-                kdf_params.iteration_count, MAX_ITERATION_COUNT
-            )));
-        }
-    }
-
-    let scheme = pkcs5::EncryptionScheme::from(params.clone());
-    let plaintext = scheme.decrypt_in_place(password, &mut ciphertext)?;
+    let plaintext = pkcs5_decrypt(&params.into(), password, &mut ciphertext)?;
     Ok(SafeContents::from_der(plaintext)?)
 }
 
@@ -466,9 +482,18 @@ fn parse_attributes(attributes: Option<Attributes>) -> ParsedAttributes {
 /// bag is handled according to its own type, not the type of the safe that holds it:
 ///
 /// - exactly one `pkcs8ShroudedKeyBag` is required; a second one is an error
-/// - at least one `certBag` is required; the main certificate is the first carrying a
-///   `localKeyID` attribute, or the first if none do, and the rest are additional certificates
-/// - bags of any other type are skipped with a warning
+/// - at least one `certBag` is required, and each must hold an X.509 certificate
+/// - bags of any other type, including `keyBag` (an unencrypted key) and nested
+///   `safeContentsBag`, are skipped with a warning
+///
+/// The main certificate is the first whose `localKeyID` is the key's, else the first with any
+/// `localKeyID`, else the first; the rest are additional certificates. The certificate's public key
+/// is not compared with the private key, so a caller that depends on the pair should check it.
+///
+/// A wrong password is reported as [`Error::MacVerificationFailed`], or, if the object has no MAC,
+/// usually as [`Error::DecryptionFailed`]. Encryption with a PBES2 key derivation
+/// function other than PBKDF2 is refused, as is an iteration count over [`MAX_ITERATION_COUNT`]. A
+/// PBMAC1 MAC (RFC 9579) is not supported.
 ///
 /// A safe of any other content type (e.g. `envelopedData`, public-key privacy mode) is an error.
 ///
@@ -545,7 +570,7 @@ pub fn parse_pkcs12(der_p12: &[u8], password: &str) -> Result<Pkcs12Contents> {
             "Failed to find SafeBag containing key",
         )));
     };
-    let cert_contents = select_main_cert(certs)?;
+    let cert_contents = select_main_cert(certs, key_attrs.local_key_id.as_deref())?;
     let key_id = if key_attrs.local_key_id.is_some() {
         key_attrs.local_key_id
     } else {
@@ -570,12 +595,7 @@ fn check_mac(password: &str, mac_data: &MacData, content: &[u8]) -> Result<()> {
             mac_data.iterations
         )));
     }
-    if mac_data.iterations as u32 > MAX_ITERATION_COUNT {
-        return Err(Error::Pkcs12Builder(format!(
-            "The iterations limit exceeded. {} is greater than {}",
-            mac_data.iterations, MAX_ITERATION_COUNT
-        )));
-    }
+    check_iterations(mac_data.iterations as u32)?;
 
     let md = MacAlgorithm::try_from(mac_data.mac.algorithm.oid)?;
 
@@ -614,9 +634,7 @@ fn check_mac(password: &str, mac_data: &MacData, content: &[u8]) -> Result<()> {
 
     match mac.ct_eq(mac_data.mac.digest.as_bytes()).unwrap_u8() {
         1 => Ok(()),
-        _ => Err(Error::Pkcs12Builder(String::from(
-            "MAC verification failed",
-        ))),
+        _ => Err(Error::MacVerificationFailed),
     }
 }
 
